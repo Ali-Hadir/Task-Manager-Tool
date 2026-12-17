@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Main Fox Head & Ears -->
+  <path
+    d="M10 8L24 20L32 19L40 20L54 8L58 32L32 56L6 32L10 8Z"
+    fill="#EA580C"
+  />
+  <!-- Forehead Facet Highlight -->
+  <path
+    d="M24 20L32 19L40 20L32 37L24 20Z"
+    fill="#F97316"
+  />
+  <!-- Inner Ears -->
+  <path d="M12.5 14L22 21.5L13 24.5L12.5 14Z" fill="#9A3412" />
+  <path d="M51.5 14L42 21.5L51 24.5L51.5 14Z" fill="#9A3412" />
+  <!-- Crisp White Cheeks -->
+  <path d="M6 32L23.5 36.5L28 51L32 56L6 32Z" fill="#FFFFFF" />
+  <path d="M58 32L40.5 36.5L36 51L32 56L58 32Z" fill="#FFFFFF" />
+  <!-- Eyes -->
+  <circle cx="21" cy="30.5" r="2.8" fill="#0F172A" />
+  <circle cx="43" cy="30.5" r="2.8" fill="#0F172A" />
+  <!-- Nose -->
+  <path d="M27.5 50.5Q32 48.5 36.5 50.5L32 56.5L27.5 50.5Z" fill="#0F172A" />
+</svg>

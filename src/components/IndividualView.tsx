@@ -15,6 +15,8 @@ export const IndividualView: React.FC = () => {
     isTaskCompleted,
     setEditingTask,
     setIsTaskModalOpen,
+    deleteTask,
+    canModifyTask,
     currentUser,
   } = useTasks();
 
@@ -22,9 +24,10 @@ export const IndividualView: React.FC = () => {
   const [filterState, setFilterState] = useState<'all' | 'pending' | 'completed'>('all');
 
   const isAdmin = currentUser?.isAdmin;
+  const activeFilterId = selectedMemberId || currentUser?.memberId || 'all';
 
-  // If not admin, restrict strictly to current user's tasks
-  const dueTasks = getDueTasksForDate(selectedDate, isAdmin ? selectedMemberId : currentUser?.memberId);
+  // Non-admins can view their own or any non-admin teammate's tasks (TaskContext excludes admin tasks)
+  const dueTasks = getDueTasksForDate(selectedDate, activeFilterId);
 
   const filteredTasks = dueTasks.filter((t) => {
     const matchesSearch =
@@ -42,33 +45,46 @@ export const IndividualView: React.FC = () => {
 
   const memberMap = new Map(members.map((m) => [m.id, m]));
   const currentMember =
-    !isAdmin && currentUser?.memberId
+    activeFilterId !== 'all'
+      ? memberMap.get(activeFilterId)
+      : !isAdmin && currentUser?.memberId
       ? memberMap.get(currentUser.memberId)
-      : selectedMemberId !== 'all'
-      ? memberMap.get(selectedMemberId)
       : null;
+
+  const isViewingSelf = Boolean(currentUser?.memberId && activeFilterId === currentUser.memberId);
 
   const totalDueCount = dueTasks.length;
   const completedCount = dueTasks.filter((t) => isTaskCompleted(t.id, selectedDate)).length;
   const allFinished = totalDueCount > 0 && completedCount === totalDueCount;
 
   const handleEdit = (task: any) => {
-    if (!isAdmin) return; // Only admin can edit recurring rules
+    if (!canModifyTask(task)) return;
     setEditingTask(task);
     setIsTaskModalOpen(true);
   };
 
+  const handleDelete = (task: any) => {
+    if (!canModifyTask(task)) return;
+    if (window.confirm(`Delete your task "${task.title}"?`)) {
+      deleteTask(task.id);
+    }
+  };
+
   return (
     <div className="space-y-6">
-      {/* Role Banner */}
+      {/* Role / Scope Banner for Members */}
       {!isAdmin && (
         <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-700 shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-orange-50 flex items-center justify-center text-orange-600 shrink-0">
               <User className="w-4 h-4" />
             </div>
             <h2 className="text-xs font-bold text-slate-900">
-              Personal Checklist for {currentUser?.name}
+              {isViewingSelf
+                ? `Personal Checklist for ${currentUser?.name}`
+                : activeFilterId === 'all'
+                ? 'All Team Member Checklists · Teammates View Only'
+                : `${currentMember?.name || 'Teammate'}'s Checklist (View Only)`}
             </h2>
           </div>
           <span className="text-[11px] font-mono font-bold text-slate-700 bg-slate-100 px-2 py-1 rounded whitespace-nowrap shrink-0">
@@ -77,56 +93,51 @@ export const IndividualView: React.FC = () => {
         </div>
       )}
 
-      {/* Member Selection Tabs (Admin only) & Search Bar */}
+      {/* Member Selection Tabs & Search Bar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        {isAdmin ? (
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full">
-            <button
-              onClick={() => setSelectedMemberId('all')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
-                selectedMemberId === 'all'
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              All Members ({tasks.filter((t) => getDueTasksForDate(selectedDate).some((dt) => dt.id === t.id)).length})
-            </button>
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full">
+          <button
+            onClick={() => setSelectedMemberId('all')}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+              activeFilterId === 'all'
+                ? 'bg-orange-600 text-white shadow-xs'
+                : 'bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            }`}
+          >
+            All Members ({getDueTasksForDate(selectedDate, 'all').length})
+          </button>
 
-            {members.map((m) => {
-              const memberTasks = getDueTasksForDate(selectedDate, m.id);
-              const memberCompleted = memberTasks.filter((t) => isTaskCompleted(t.id, selectedDate)).length;
-              const isSelected = selectedMemberId === m.id;
+          {members.map((m) => {
+            const memberTasks = getDueTasksForDate(selectedDate, m.id);
+            const memberCompleted = memberTasks.filter((t) => isTaskCompleted(t.id, selectedDate)).length;
+            const isSelected = activeFilterId === m.id;
+            const isSelfMember = currentUser?.memberId === m.id;
 
-              return (
-                <button
-                  key={m.id}
-                  onClick={() => setSelectedMemberId(m.id)}
-                  className={`flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
-                    isSelected
-                      ? 'bg-slate-900 text-white shadow-xs'
-                      : 'bg-white border border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-50'
+            return (
+              <button
+                key={m.id}
+                onClick={() => setSelectedMemberId(m.id)}
+                className={`flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                  isSelected
+                    ? 'bg-orange-600 text-white shadow-xs'
+                    : 'bg-white border border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-50'
+                }`}
+              >
+                <span
+                  className={`w-4 h-4 rounded-full text-[10px] flex items-center justify-center font-bold ${
+                    isSelected ? 'bg-white/20 text-white' : `${m.color.bg} ${m.color.text}`
                   }`}
                 >
-                  <span
-                    className={`w-4 h-4 rounded-full text-[10px] flex items-center justify-center font-bold ${
-                      isSelected ? 'bg-white/20 text-white' : `${m.color.bg} ${m.color.text}`
-                    }`}
-                  >
-                    {m.initials}
-                  </span>
-                  <span>{m.name}</span>
-                  <span className={`text-[10px] font-mono tabular-nums opacity-75`}>
-                    ({memberCompleted}/{memberTasks.length})
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="text-xs font-semibold text-slate-700">
-            {formatDisplayDate(selectedDate)}
-          </div>
-        )}
+                  {m.initials}
+                </span>
+                <span>{isSelfMember && !isAdmin ? `${m.name} (You)` : m.name}</span>
+                <span className="text-[10px] font-mono tabular-nums opacity-75">
+                  ({memberCompleted}/{memberTasks.length})
+                </span>
+              </button>
+            );
+          })}
+        </div>
 
         {/* Search & Status Filter */}
         <div className="flex items-center gap-2">
@@ -137,7 +148,7 @@ export const IndividualView: React.FC = () => {
               placeholder="Search tasks..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg placeholder-slate-400 focus:outline-hidden focus:border-slate-400 transition-colors"
+              className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg placeholder-slate-400 focus:outline-hidden focus:border-orange-500 transition-colors"
             />
           </div>
 
@@ -145,7 +156,7 @@ export const IndividualView: React.FC = () => {
             <button
               onClick={() => setFilterState('all')}
               className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${
-                filterState === 'all' ? 'bg-white text-slate-900 font-medium shadow-xs' : 'text-slate-500 hover:text-slate-900'
+                filterState === 'all' ? 'bg-white text-orange-700 font-semibold shadow-xs' : 'text-slate-500 hover:text-slate-900'
               }`}
             >
               All
@@ -153,7 +164,7 @@ export const IndividualView: React.FC = () => {
             <button
               onClick={() => setFilterState('pending')}
               className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${
-                filterState === 'pending' ? 'bg-white text-slate-900 font-medium shadow-xs' : 'text-slate-500 hover:text-slate-900'
+                filterState === 'pending' ? 'bg-white text-orange-700 font-semibold shadow-xs' : 'text-slate-500 hover:text-slate-900'
               }`}
             >
               Pending
@@ -161,7 +172,7 @@ export const IndividualView: React.FC = () => {
             <button
               onClick={() => setFilterState('completed')}
               className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${
-                filterState === 'completed' ? 'bg-white text-slate-900 font-medium shadow-xs' : 'text-slate-500 hover:text-slate-900'
+                filterState === 'completed' ? 'bg-white text-orange-700 font-semibold shadow-xs' : 'text-slate-500 hover:text-slate-900'
               }`}
             >
               Checked
@@ -195,16 +206,26 @@ export const IndividualView: React.FC = () => {
       {/* Task List */}
       {filteredTasks.length > 0 ? (
         <div className="space-y-2.5">
-          {filteredTasks.map((task) => (
-            <TaskItem
-              key={task.id}
-              task={task}
-              member={isAdmin ? memberMap.get(task.assigneeId) : undefined}
-              date={selectedDate}
-              onEdit={isAdmin ? handleEdit : undefined}
-              minimal={!isAdmin}
-            />
-          ))}
+          {filteredTasks.map((task) => {
+            const isOwnTask = Boolean(currentUser?.memberId && task.assigneeId === currentUser.memberId);
+            const editable = canModifyTask(task);
+            return (
+              <TaskItem
+                key={task.id}
+                task={task}
+                member={
+                  isAdmin || (activeFilterId === 'all' && !isOwnTask)
+                    ? memberMap.get(task.assigneeId)
+                    : undefined
+                }
+                date={selectedDate}
+                onEdit={editable ? handleEdit : undefined}
+                onDelete={editable ? handleDelete : undefined}
+                minimal={!isAdmin}
+                readOnly={!isAdmin && !isOwnTask}
+              />
+            );
+          })}
         </div>
       ) : (
         <div className="text-center py-12 px-4 bg-white border border-slate-200 rounded-xl space-y-3">
@@ -223,16 +244,16 @@ export const IndividualView: React.FC = () => {
                 : 'No tasks across the team are due on this date.'}
             </p>
           </div>
-          {isAdmin && (
+          {(isAdmin || isViewingSelf) && (
             <button
               onClick={() => {
                 setEditingTask(null);
                 setIsTaskModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-orange-700 bg-orange-50 hover:bg-orange-100 border border-orange-200 rounded-lg transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Create New Task</span>
+              <span>{isAdmin ? 'Create New Task' : 'Add Personal Task'}</span>
             </button>
           )}
         </div>

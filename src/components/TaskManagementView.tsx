@@ -21,6 +21,7 @@ export const TaskManagementView: React.FC = () => {
     tasks,
     members,
     deleteTask,
+    addMultipleTasks,
     setEditingTask,
     setIsTaskModalOpen,
     setIsBulkModalOpen,
@@ -76,33 +77,47 @@ export const TaskManagementView: React.FC = () => {
     const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(backupData, null, 2));
     const downloadAnchor = document.createElement('a');
     downloadAnchor.setAttribute('href', dataStr);
-    downloadAnchor.setAttribute('download', `taskflow-config-${new Date().toISOString().slice(0, 10)}.json`);
+    downloadAnchor.setAttribute('download', `foxflow-config-${new Date().toISOString().slice(0, 10)}.json`);
     document.body.appendChild(downloadAnchor);
     downloadAnchor.click();
     downloadAnchor.remove();
   };
 
+  const [importFeedback, setImportFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
   const handleImportJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setImportFeedback(null);
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
       try {
         const parsed = JSON.parse(event.target?.result as string);
         if (parsed.tasks && Array.isArray(parsed.tasks)) {
-          localStorage.setItem('taskflow_tasks_v2', JSON.stringify(parsed.tasks));
-          if (parsed.members && Array.isArray(parsed.members)) {
-            localStorage.setItem('taskflow_members_v2', JSON.stringify(parsed.members));
-          }
-          window.location.reload();
+          const validInputs = parsed.tasks
+            .filter((t: any) => t && typeof t.title === 'string' && t.title.trim())
+            .map((t: any) => ({
+              title: String(t.title).slice(0, 300),
+              description: String(t.description || '').slice(0, 2000),
+              assigneeId: String(t.assigneeId || members[0]?.id || 'member-1'),
+              category: String(t.category || 'Operations').slice(0, 100),
+              priority: (t.priority === 'high' ? 'high' : 'normal') as 'high' | 'normal',
+              recurrence: t.recurrence || { type: 'daily' },
+            }));
+          const count = await addMultipleTasks(validInputs);
+          setImportFeedback({
+            type: 'success',
+            text: `Imported ${count} task${count === 1 ? '' : 's'} into cloud storage.`,
+          });
         } else {
-          alert('Invalid TaskFlow JSON format.');
+          setImportFeedback({ type: 'error', text: 'Invalid FoxFlow JSON format.' });
         }
-      } catch (err) {
-        alert('Failed to parse JSON file.');
+      } catch {
+        setImportFeedback({ type: 'error', text: 'Failed to parse JSON file.' });
       }
     };
     reader.readAsText(file);
+    e.target.value = '';
   };
 
   return (
@@ -145,11 +160,11 @@ export const TaskManagementView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setIsAddMenuOpen((prev) => !prev)}
-                  className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer shadow-xs shrink-0"
+                  className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-orange-600 hover:bg-orange-700 rounded-lg transition-colors cursor-pointer shadow-xs shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add Task</span>
-                  <ChevronDown className="w-3.5 h-3.5 opacity-80" />
+                  <ChevronDown className="w-3.5 h-3.5 opacity-85" />
                 </button>
 
                 {isAddMenuOpen && (
@@ -161,9 +176,9 @@ export const TaskManagementView: React.FC = () => {
                         setEditingTask(null);
                         setIsTaskModalOpen(true);
                       }}
-                      className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer"
+                      className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-800 hover:bg-orange-50/70 flex items-center gap-2.5 cursor-pointer"
                     >
-                      <Plus className="w-3.5 h-3.5 text-slate-500" />
+                      <Plus className="w-3.5 h-3.5 text-orange-600" />
                       <div>
                         <div className="font-semibold">Add Single Task</div>
                         <div className="text-[10px] text-slate-400">Create one recurring schedule</div>
@@ -178,7 +193,7 @@ export const TaskManagementView: React.FC = () => {
                         setIsAddMenuOpen(false);
                         setIsBulkModalOpen(true);
                       }}
-                      className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer"
+                      className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-800 hover:bg-orange-50/70 flex items-center gap-2.5 cursor-pointer"
                     >
                       <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
                       <div>
@@ -194,32 +209,44 @@ export const TaskManagementView: React.FC = () => {
         </div>
       </div>
 
+      {importFeedback && (
+        <div
+          className={`p-3 rounded-xl border text-xs font-medium ${
+            importFeedback.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-rose-50 border-rose-200 text-rose-800'
+          }`}
+        >
+          {importFeedback.text}
+        </div>
+      )}
+
       {/* Recurrence Distribution Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div
+          <div
           onClick={() => setFilterType(filterType === 'daily' ? 'all' : 'daily')}
           className={`p-4 rounded-xl border transition-all cursor-pointer ${
             filterType === 'daily'
-              ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
-              : 'bg-white border-slate-200 hover:border-slate-300'
+              ? 'bg-orange-600 text-white border-orange-600 shadow-xs'
+              : 'bg-white border-slate-200 hover:border-orange-300'
           }`}
         >
           <div className="flex items-center justify-between">
             <span
               className={`text-xs font-semibold ${
-                filterType === 'daily' ? 'text-slate-200' : 'text-slate-600'
+                filterType === 'daily' ? 'text-orange-100' : 'text-slate-600'
               }`}
             >
               Everyday Tasks
             </span>
-            <Repeat className="w-4 h-4 opacity-70" />
+            <Repeat className="w-4 h-4 opacity-80" />
           </div>
           <div className="text-2xl font-extrabold font-mono mt-1 tabular-nums">
             {dailyCount}
           </div>
           <p
             className={`text-[11px] mt-0.5 ${
-              filterType === 'daily' ? 'text-slate-300' : 'text-slate-500'
+              filterType === 'daily' ? 'text-orange-100' : 'text-slate-500'
             }`}
           >
             Checked daily, 7 days a week
@@ -230,26 +257,26 @@ export const TaskManagementView: React.FC = () => {
           onClick={() => setFilterType(filterType === 'weekdays' ? 'all' : 'weekdays')}
           className={`p-4 rounded-xl border transition-all cursor-pointer ${
             filterType === 'weekdays'
-              ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
-              : 'bg-white border-slate-200 hover:border-slate-300'
+              ? 'bg-orange-600 text-white border-orange-600 shadow-xs'
+              : 'bg-white border-slate-200 hover:border-orange-300'
           }`}
         >
           <div className="flex items-center justify-between">
             <span
               className={`text-xs font-semibold ${
-                filterType === 'weekdays' ? 'text-slate-200' : 'text-slate-600'
+                filterType === 'weekdays' ? 'text-orange-100' : 'text-slate-600'
               }`}
             >
               Specific Day Tasks
             </span>
-            <Calendar className="w-4 h-4 opacity-70" />
+            <Calendar className="w-4 h-4 opacity-80" />
           </div>
           <div className="text-2xl font-extrabold font-mono mt-1 tabular-nums">
             {weekdaysCount}
           </div>
           <p
             className={`text-[11px] mt-0.5 ${
-              filterType === 'weekdays' ? 'text-slate-300' : 'text-slate-500'
+              filterType === 'weekdays' ? 'text-orange-100' : 'text-slate-500'
             }`}
           >
             Due on designated weekdays (Mon, Tue, etc.)
@@ -260,26 +287,26 @@ export const TaskManagementView: React.FC = () => {
           onClick={() => setFilterType(filterType === 'month_week' ? 'all' : 'month_week')}
           className={`p-4 rounded-xl border transition-all cursor-pointer ${
             filterType === 'month_week'
-              ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
-              : 'bg-white border-slate-200 hover:border-slate-300'
+              ? 'bg-orange-600 text-white border-orange-600 shadow-xs'
+              : 'bg-white border-slate-200 hover:border-orange-300'
           }`}
         >
           <div className="flex items-center justify-between">
             <span
               className={`text-xs font-semibold ${
-                filterType === 'month_week' ? 'text-slate-200' : 'text-slate-600'
+                filterType === 'month_week' ? 'text-orange-100' : 'text-slate-600'
               }`}
             >
               Week-of-Month Tasks
             </span>
-            <Layers className="w-4 h-4 opacity-70" />
+            <Layers className="w-4 h-4 opacity-80" />
           </div>
           <div className="text-2xl font-extrabold font-mono mt-1 tabular-nums">
             {monthWeekCount}
           </div>
           <p
             className={`text-[11px] mt-0.5 ${
-              filterType === 'month_week' ? 'text-slate-300' : 'text-slate-500'
+              filterType === 'month_week' ? 'text-orange-100' : 'text-slate-500'
             }`}
           >
             Allocated for 1st week, 2nd week, etc.
@@ -366,7 +393,9 @@ export const TaskManagementView: React.FC = () => {
                         {recurrenceLabel}
                       </div>
                       <div className="text-[10px] text-slate-400 capitalize">
-                        {task.recurrence.type === 'month_week'
+                        {task.recurrence.type === 'once'
+                          ? 'Specific Day'
+                          : task.recurrence.type === 'month_week'
                           ? 'Monthly Week'
                           : task.recurrence.type}
                       </div>

@@ -50,7 +50,7 @@ const MainAppContent: React.FC = () => {
       <footer className="border-t border-slate-200 bg-white py-4 mt-auto">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-2">
           <div className="flex items-center gap-2">
-            <span className="font-semibold text-slate-700">TaskFlow</span>
+            <span className="font-semibold text-slate-700">FoxFlow</span>
             <span aria-hidden="true">·</span>
             <span>Minimalist Recurring Task & Team Verification Hub</span>
           </div>

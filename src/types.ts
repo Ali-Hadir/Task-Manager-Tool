@@ -1,11 +1,13 @@
 /**
- * Domain types for TaskFlow Minimalist Recurring Task Hub
+ * Domain types for FoxFlow Minimalist Recurring Task Hub
  */
 
-export type RecurrenceType = 'daily' | 'weekdays' | 'month_week';
+export type RecurrenceType = 'once' | 'daily' | 'weekdays' | 'month_week';
 
 export interface RecurrenceRule {
   type: RecurrenceType;
+  /** Specific calendar date YYYY-MM-DD when type === 'once' */
+  specificDate?: string;
   /** Days of week: 0 = Sunday, 1 = Monday, 2 = Tuesday, 3 = Wednesday, 4 = Thursday, 5 = Friday, 6 = Saturday */
   daysOfWeek?: number[];
   /** Week of month: 1 = 1st week (days 1-7), 2 = 2nd week (days 8-14), 3 = 3rd week (days 15-21), 4 = 4th week (days 22-28), 5 = 5th week (days 29+) */
@@ -22,6 +24,8 @@ export interface Task {
   category: string;
   recurrence: RecurrenceRule;
   priority?: 'normal' | 'high';
+  createdByRole?: 'admin' | 'member';
+  createdByMemberId?: string;
   createdAt: string;
 }
 
@@ -31,6 +35,7 @@ export interface TeamMember {
   role: string;
   email?: string;
   initials: string;
+  isAdmin?: boolean;
   color: {
     bg: string;
     text: string;
@@ -44,6 +49,8 @@ export interface TaskCompletionRecord {
   completed: boolean;
   completedAt?: string;
   completedBy?: string;
+  completedVia?: string; // Future date YYYY-MM-DD when a carried-over task was completed
+  bidsCount?: number; // Number of bids submitted (Bidding category only)
   notes?: string;
 }
 
@@ -52,7 +59,7 @@ export type UserStatus = 'approved' | 'pending' | 'rejected';
 export interface UserAccount {
   id: string;
   username: string;
-  password: string; // Plaintext for admin review as requested
+  passwordHash: string;
   name: string;
   role: string;
   status: UserStatus;

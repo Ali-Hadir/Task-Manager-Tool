@@ -1,4 +1,4 @@
-import { RecurrenceRule, Task } from '../types';
+import { RecurrenceRule, Task, TaskCompletionRecord } from '../types';
 
 export const WEEKDAY_NAMES = [
   'Sunday',
@@ -44,6 +44,10 @@ export function isTaskDueOnDate(task: Task, date: Date): boolean {
   const { recurrence } = task;
   const dayOfWeek = date.getDay();
 
+  if (recurrence.type === 'once') {
+    return Boolean(recurrence.specificDate && formatDateKey(date) === recurrence.specificDate);
+  }
+
   if (recurrence.type === 'daily') {
     return true;
   }
@@ -75,6 +79,15 @@ export function isTaskDueOnDate(task: Task, date: Date): boolean {
  * Generate human-readable label for recurrence rules
  */
 export function getRecurrenceLabel(rule: RecurrenceRule): string {
+  if (rule.type === 'once') {
+    if (!rule.specificDate) return 'Specific Day';
+    return parseDateKey(rule.specificDate).toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+  }
+
   if (rule.type === 'daily') {
     return 'Daily (Every day)';
   }
@@ -190,4 +203,69 @@ export function isSameDay(d1: Date, d2: Date): boolean {
     d1.getMonth() === d2.getMonth() &&
     d1.getDate() === d2.getDate()
   );
+}
+
+/**
+ * Normalize a Date to local midnight (00:00:00.000)
+ */
+export function toLocalMidnight(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0, 0);
+}
+
+/**
+ * Get the local calendar start date of a task from its specificDate or createdAt timestamp
+ */
+export function getTaskStartDate(task: Task): Date {
+  if (task.recurrence.type === 'once' && task.recurrence.specificDate) {
+    return toLocalMidnight(parseDateKey(task.recurrence.specificDate));
+  }
+  if (!task.createdAt) return new Date(2000, 0, 1);
+  const parsed = new Date(task.createdAt);
+  if (isNaN(parsed.getTime())) return new Date(2000, 0, 1);
+  return toLocalMidnight(parsed);
+}
+
+/**
+ * Find prior due dates (YYYY-MM-DD) for a task that were NOT completed and should carry over to targetDate.
+ * Only inspects dates from task creation up to min(targetDate - 1 day, today), capped by maxLookbackDays.
+ */
+export function getUncompletedPriorDueDates(
+  task: Task,
+  targetDate: Date,
+  completions: Record<string, TaskCompletionRecord>,
+  maxLookbackDays: number = 60
+): string[] {
+  const targetMid = toLocalMidnight(targetDate);
+  const todayMid = toLocalMidnight(new Date());
+  const startMid = getTaskStartDate(task);
+
+  const dayBeforeTarget = new Date(targetMid);
+  dayBeforeTarget.setDate(dayBeforeTarget.getDate() - 1);
+
+  const latestCheck = dayBeforeTarget.getTime() <= todayMid.getTime() ? dayBeforeTarget : todayMid;
+  if (latestCheck.getTime() < startMid.getTime()) {
+    return [];
+  }
+
+  const lookbackBound = new Date(targetMid);
+  lookbackBound.setDate(lookbackBound.getDate() - maxLookbackDays);
+  const earliestCheck = startMid.getTime() > lookbackBound.getTime() ? startMid : lookbackBound;
+
+  if (earliestCheck.getTime() > latestCheck.getTime()) {
+    return [];
+  }
+
+  const missedDates: string[] = [];
+  const cursor = new Date(earliestCheck);
+  while (cursor.getTime() <= latestCheck.getTime()) {
+    if (isTaskDueOnDate(task, cursor)) {
+      const key = `${formatDateKey(cursor)}_${task.id}`;
+      if (!completions[key]?.completed) {
+        missedDates.push(formatDateKey(cursor));
+      }
+    }
+    cursor.setDate(cursor.getDate() + 1);
+  }
+
+  return missedDates;
 }

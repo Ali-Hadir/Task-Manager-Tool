@@ -1,9 +1,70 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Reusable validation
     function isValidId(id) {
       return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['id', 'username', 'passwordHash', 'name', 'role', 'status', 'isAdmin', 'memberId', 'createdAt'])
+        && data.keys().hasOnly(['id', 'username', 'passwordHash', 'name', 'role', 'status', 'isAdmin', 'memberId', 'createdAt'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.username is string && data.username.size() >= 3 && data.username.size() <= 100
+        && data.passwordHash is string && data.passwordHash.size() >= 10 && data.passwordHash.size() <= 200
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.role is string && data.role.size() >= 1 && data.role.size() <= 100
+        && data.status in ['approved', 'pending', 'rejected']
+        && data.isAdmin is bool
+        && data.memberId is string && data.memberId.size() > 0 && data.memberId.size() <= 128
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll(['id', 'title', 'assigneeId', 'category', 'recurrence', 'createdAt'])
+        && data.keys().hasOnly(['id', 'title', 'description', 'assigneeId', 'category', 'priority', 'recurrence', 'createdByRole', 'createdByMemberId', 'createdAt'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 300
+        && (!('description' in data) || (data.description is string && data.description.size() <= 2000))
+        && data.assigneeId is string && data.assigneeId.size() > 0 && data.assigneeId.size() <= 128
+        && data.category is string && data.category.size() > 0 && data.category.size() <= 100
+        && (!('priority' in data) || data.priority in ['normal', 'high'])
+        && (!('createdByRole' in data) || data.createdByRole in ['admin', 'member'])
+        && (!('createdByMemberId' in data) || (data.createdByMemberId is string && data.createdByMemberId.size() <= 128))
+        && data.recurrence is map
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll(['id', 'name', 'role', 'initials', 'color'])
+        && data.keys().hasOnly(['id', 'name', 'role', 'email', 'initials', 'color', 'isAdmin'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 100
+        && data.role is string && data.role.size() > 0 && data.role.size() <= 100
+        && (!('email' in data) || (data.email is string && data.email.size() <= 200))
+        && data.initials is string && data.initials.size() > 0 && data.initials.size() <= 10
+        && (!('isAdmin' in data) || data.isAdmin is bool)
+        && data.color is map;
+    }
+
+    function isValidCompletion(data) {
+      return data.keys().hasAll(['taskId', 'date', 'completed'])
+        && data.keys().hasOnly(['taskId', 'date', 'completed', 'completedAt', 'completedBy', 'completedVia', 'bidsCount', 'notes'])
+        && data.taskId is string && data.taskId.size() > 0 && data.taskId.size() <= 128
+        && data.date is string && data.date.size() > 0 && data.date.size() <= 30
+        && data.completed is bool
+        && (!('completedAt' in data) || (data.completedAt is string && data.completedAt.size() <= 64))
+        && (!('completedBy' in data) || (data.completedBy is string && data.completedBy.size() <= 128))
+        && (!('completedVia' in data) || (data.completedVia is string && data.completedVia.size() <= 30))
+        && (!('bidsCount' in data) || (data.bidsCount is int && data.bidsCount >= 0 && data.bidsCount <= 100000))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000));
     }
 
     // Default deny catch-all
@@ -11,24 +72,53 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Users collection: for credentials, approval status and user management
+    // Users collection: strict registration, immutability, and no self-promotion to admin
     match /users/{userId} {
-      allow read, write: if isValidId(userId);
+      allow get: if isValidId(userId);
+      allow list: if true;
+      allow create: if isValidId(userId)
+        && isValidUser(incoming())
+        && incoming().id == userId
+        && incoming().isAdmin == false
+        && incoming().status == 'pending';
+      allow update: if isValidId(userId)
+        && isValidUser(incoming())
+        && incoming().id == existing().id
+        && incoming().username == existing().username
+        && incoming().isAdmin == existing().isAdmin
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(userId) && existing().isAdmin == false;
     }
 
-    // Tasks collection: readable and writable by registered and approved team members
+    // Tasks collection: strict schema and field bounds
     match /tasks/{taskId} {
-      allow read, write: if isValidId(taskId);
+      allow get: if isValidId(taskId);
+      allow list: if true;
+      allow create: if isValidId(taskId) && isValidTask(incoming()) && incoming().id == taskId;
+      allow update: if isValidId(taskId)
+        && isValidTask(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && (!('createdByRole' in existing()) || incoming().createdByRole == existing().createdByRole)
+        && (!('createdByMemberId' in existing()) || incoming().createdByMemberId == existing().createdByMemberId);
+      allow delete: if isValidId(taskId);
     }
 
-    // Members collection
+    // Members collection: strict schema and field bounds
     match /members/{memberId} {
-      allow read, write: if isValidId(memberId);
+      allow get: if isValidId(memberId);
+      allow list: if true;
+      allow create: if isValidId(memberId) && isValidMember(incoming()) && incoming().id == memberId;
+      allow update: if isValidId(memberId) && isValidMember(incoming()) && incoming().id == existing().id;
+      allow delete: if isValidId(memberId);
     }
 
-    // Completions collection: keyed by {date}_{taskId}
+    // Completions collection: strict schema and field bounds
     match /completions/{completionId} {
-      allow read, write: if isValidId(completionId);
+      allow get: if isValidId(completionId);
+      allow list: if true;
+      allow create, update: if isValidId(completionId) && isValidCompletion(incoming());
+      allow delete: if isValidId(completionId);
     }
   }
 }

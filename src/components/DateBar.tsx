@@ -164,7 +164,7 @@ export const DateBar: React.FC = () => {
                 onClick={handleToday}
                 className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   isToday
-                    ? 'bg-white text-slate-900 shadow-xs'
+                    ? 'bg-white text-orange-700 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -203,7 +203,7 @@ export const DateBar: React.FC = () => {
                 aria-haspopup="dialog"
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium border rounded-lg cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
                   isCalendarOpen
-                    ? 'bg-slate-900 text-white border-slate-900'
+                    ? 'bg-orange-600 text-white border-orange-600'
                     : 'text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border-slate-200'
                 }`}
                 title="Open calendar to select any date"
@@ -296,9 +296,9 @@ export const DateBar: React.FC = () => {
                           onClick={() => handleSelectDay(day)}
                           className={`h-8 w-full rounded-lg text-xs font-mono tabular-nums flex items-center justify-center transition-colors cursor-pointer ${
                             isSelectedCell
-                              ? 'bg-slate-900 text-white font-semibold'
+                              ? 'bg-orange-600 text-white font-semibold'
                               : isTodayCell
-                              ? 'bg-slate-100 text-slate-900 font-semibold border border-slate-300 hover:bg-slate-200'
+                              ? 'bg-orange-50 text-orange-800 font-semibold border border-orange-200 hover:bg-orange-100'
                               : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
                           }`}
                         >
@@ -313,7 +313,7 @@ export const DateBar: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleToday}
-                      className="text-xs font-semibold text-slate-700 hover:text-slate-900 px-2 py-1 rounded-md hover:bg-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+                      className="text-xs font-semibold text-orange-700 hover:text-orange-800 px-2 py-1 rounded-md hover:bg-orange-50 transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Jump to Today
                     </button>
@@ -348,15 +348,15 @@ export const DateBar: React.FC = () => {
                       allCompleted
                         ? 'bg-emerald-600'
                         : percentage > 50
-                        ? 'bg-slate-800'
-                        : 'bg-slate-500'
+                        ? 'bg-orange-600'
+                        : 'bg-orange-400'
                     }`}
                     style={{ width: `${percentage}%` }}
                   />
                 </div>
               </div>
 
-              {totalCount > 0 && (
+              {totalCount > 0 && (isAdmin || selectedMemberId === currentUser?.memberId) && (
                 <button
                   onClick={() => markAllForDate(selectedDate, !allCompleted, selectedMemberId)}
                   className={`text-xs px-2.5 py-1.5 rounded-lg font-medium transition-colors cursor-pointer border ${

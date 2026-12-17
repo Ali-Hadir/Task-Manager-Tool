@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useTasks } from '../context/TaskContext';
-import { RecurrenceType, Task } from '../types';
-import { WEEKDAY_SHORT } from '../utils/dateUtils';
-import { X, Calendar, User, Tag, AlertCircle, Clock } from 'lucide-react';
+import { RecurrenceType } from '../types';
+import { formatDateKey, WEEKDAY_SHORT } from '../utils/dateUtils';
+import { X, AlertCircle, Trash2 } from 'lucide-react';
 
 export const TaskModal: React.FC = () => {
   const {
@@ -13,7 +13,13 @@ export const TaskModal: React.FC = () => {
     members,
     addTask,
     updateTask,
+    deleteTask,
+    canModifyTask,
+    currentUser,
+    selectedDate,
   } = useTasks();
+
+  const isAdmin = Boolean(currentUser?.isAdmin);
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -23,11 +29,14 @@ export const TaskModal: React.FC = () => {
 
   // Recurrence state
   const [recurrenceType, setRecurrenceType] = useState<RecurrenceType>('daily');
-  const [selectedDays, setSelectedDays] = useState<number[]>([1, 2, 3, 4, 5]); // Default Mon-Fri
+  const [specificDate, setSpecificDate] = useState<string>(() => formatDateKey(new Date()));
+  const [selectedDays, setSelectedDays] = useState<number[]>([1, 2, 3, 4, 5]);
   const [weekOfMonth, setWeekOfMonth] = useState<number>(1);
   const [error, setError] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
+    setConfirmDelete(false);
     if (editingTask) {
       setTitle(editingTask.title);
       setDescription(editingTask.description || '');
@@ -35,22 +44,27 @@ export const TaskModal: React.FC = () => {
       setCategory(editingTask.category);
       setPriority(editingTask.priority || 'normal');
       setRecurrenceType(editingTask.recurrence.type);
+      setSpecificDate(editingTask.recurrence.specificDate || formatDateKey(selectedDate));
       setSelectedDays(editingTask.recurrence.daysOfWeek || [1]);
       setWeekOfMonth(editingTask.recurrence.weekOfMonth || 1);
     } else {
       setTitle('');
       setDescription('');
-      setAssigneeId(members[0]?.id || '');
+      setAssigneeId(
+        isAdmin ? members[0]?.id || '' : currentUser?.memberId || ''
+      );
       setCategory('Operations');
       setPriority('normal');
-      setRecurrenceType('daily');
+      setRecurrenceType(isAdmin ? 'daily' : 'once');
+      setSpecificDate(formatDateKey(selectedDate));
       setSelectedDays([1]);
       setWeekOfMonth(1);
     }
     setError('');
-  }, [editingTask, isTaskModalOpen, members]);
+  }, [editingTask, isTaskModalOpen, members, isAdmin, currentUser?.memberId, selectedDate]);
 
   if (!isTaskModalOpen) return null;
+  if (editingTask && !canModifyTask(editingTask)) return null;
 
   const toggleDay = (dayIndex: number) => {
     setSelectedDays((prev) =>
@@ -72,8 +86,13 @@ export const TaskModal: React.FC = () => {
       setError('Task title is required');
       return;
     }
-    if (!assigneeId) {
+    const targetAssignee = isAdmin ? assigneeId : currentUser?.memberId || '';
+    if (!targetAssignee) {
       setError('Please assign a team member');
+      return;
+    }
+    if (recurrenceType === 'once' && !specificDate) {
+      setError('Please choose a specific date for this task');
       return;
     }
     if (recurrenceType === 'weekdays' && selectedDays.length === 0) {
@@ -83,8 +102,11 @@ export const TaskModal: React.FC = () => {
 
     const recurrence = {
       type: recurrenceType,
-      daysOfWeek: recurrenceType === 'daily' ? undefined : selectedDays,
-      weekOfMonth: recurrenceType === 'month_week' ? weekOfMonth : undefined,
+      ...(recurrenceType === 'once' ? { specificDate } : {}),
+      ...(recurrenceType === 'weekdays' || recurrenceType === 'month_week'
+        ? { daysOfWeek: selectedDays }
+        : {}),
+      ...(recurrenceType === 'month_week' ? { weekOfMonth } : {}),
     };
 
     if (editingTask) {
@@ -92,7 +114,7 @@ export const TaskModal: React.FC = () => {
         ...editingTask,
         title: title.trim(),
         description: description.trim(),
-        assigneeId,
+        assigneeId: targetAssignee,
         category: category.trim() || 'General',
         priority,
         recurrence,
@@ -101,13 +123,24 @@ export const TaskModal: React.FC = () => {
       addTask({
         title: title.trim(),
         description: description.trim(),
-        assigneeId,
+        assigneeId: targetAssignee,
         category: category.trim() || 'General',
         priority,
         recurrence,
       });
     }
 
+    setIsTaskModalOpen(false);
+    setEditingTask(null);
+  };
+
+  const handleDeleteTask = async () => {
+    if (!editingTask || !canModifyTask(editingTask)) return;
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      return;
+    }
+    await deleteTask(editingTask.id);
     setIsTaskModalOpen(false);
     setEditingTask(null);
   };
@@ -119,13 +152,22 @@ export const TaskModal: React.FC = () => {
         <div className="flex items-center justify-between p-5 border-b border-slate-100">
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              {editingTask ? 'Edit Recurring Task' : 'Create New Recurring Task'}
+              {editingTask
+                ? isAdmin
+                  ? 'Edit Task'
+                  : 'Edit My Task'
+                : isAdmin
+                ? 'Create New Task'
+                : 'Add Personal Task'}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Set title, responsible assignee, and verification frequency.
+              {isAdmin
+                ? 'Set title, responsible assignee, and schedule or date.'
+                : 'Add a task for any day or set a personal recurring schedule.'}
             </p>
           </div>
           <button
+            type="button"
             onClick={() => {
               setIsTaskModalOpen(false);
               setEditingTask(null);
@@ -153,10 +195,10 @@ export const TaskModal: React.FC = () => {
             <input
               type="text"
               required
-              placeholder="e.g. Tuesday Vendor Invoice & Ledger Reconciliation"
+              placeholder="e.g. Follow up with client or submit bids"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-slate-500 transition-colors"
+              className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-orange-500 transition-colors"
             />
           </div>
 
@@ -167,10 +209,10 @@ export const TaskModal: React.FC = () => {
             </label>
             <textarea
               rows={2}
-              placeholder="Provide exact verification steps for the member checking this task..."
+              placeholder="Optional notes or verification details..."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-slate-500 transition-colors resize-none"
+              className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-orange-500 transition-colors resize-none"
             />
           </div>
 
@@ -180,17 +222,23 @@ export const TaskModal: React.FC = () => {
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Responsible Assignee *
               </label>
-              <select
-                value={assigneeId}
-                onChange={(e) => setAssigneeId(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-slate-500 transition-colors"
-              >
-                {members.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name} ({m.role})
-                  </option>
-                ))}
-              </select>
+              {isAdmin ? (
+                <select
+                  value={assigneeId}
+                  onChange={(e) => setAssigneeId(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-orange-500 transition-colors"
+                >
+                  {members.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} ({m.role})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-medium">
+                  {currentUser?.name} (You)
+                </div>
+              )}
             </div>
 
             <div>
@@ -199,12 +247,11 @@ export const TaskModal: React.FC = () => {
               </label>
               <input
                 type="text"
-                placeholder="Operations, Finance, Support..."
+                placeholder="Operations, Bidding, General..."
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-slate-500 transition-colors"
-              >
-              </input>
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-orange-500 transition-colors"
+              />
             </div>
           </div>
 
@@ -242,17 +289,30 @@ export const TaskModal: React.FC = () => {
           {/* Recurrence Frequency Engine */}
           <div className="pt-2 border-t border-slate-100 space-y-3">
             <label className="block text-xs font-bold text-slate-900">
-              Recurrence & Checking Frequency *
+              Schedule & Frequency *
             </label>
 
             {/* Recurrence Type Selector */}
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <button
+                type="button"
+                onClick={() => setRecurrenceType('once')}
+                className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
+                  recurrenceType === 'once'
+                    ? 'border-orange-600 bg-orange-50/70 text-orange-950 ring-1 ring-orange-600'
+                    : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <div className="text-xs font-bold">Specific Day</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">Any single date</div>
+              </button>
+
               <button
                 type="button"
                 onClick={() => setRecurrenceType('daily')}
                 className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
                   recurrenceType === 'daily'
-                    ? 'border-slate-900 bg-slate-50 text-slate-900 ring-1 ring-slate-900'
+                    ? 'border-orange-600 bg-orange-50/70 text-orange-950 ring-1 ring-orange-600'
                     : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                 }`}
               >
@@ -265,7 +325,7 @@ export const TaskModal: React.FC = () => {
                 onClick={() => setRecurrenceType('weekdays')}
                 className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
                   recurrenceType === 'weekdays'
-                    ? 'border-slate-900 bg-slate-50 text-slate-900 ring-1 ring-slate-900'
+                    ? 'border-orange-600 bg-orange-50/70 text-orange-950 ring-1 ring-orange-600'
                     : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                 }`}
               >
@@ -278,14 +338,32 @@ export const TaskModal: React.FC = () => {
                 onClick={() => setRecurrenceType('month_week')}
                 className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
                   recurrenceType === 'month_week'
-                    ? 'border-slate-900 bg-slate-50 text-slate-900 ring-1 ring-slate-900'
+                    ? 'border-orange-600 bg-orange-50/70 text-orange-950 ring-1 ring-orange-600'
                     : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                 }`}
               >
                 <div className="text-xs font-bold">Week of Month</div>
-                <div className="text-[10px] text-slate-500 mt-0.5">Week 1 or Week 2</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">Week 1–4</div>
               </button>
             </div>
+
+            {recurrenceType === 'once' && (
+              <div className="bg-slate-50 p-3 rounded-lg border border-slate-200/60 space-y-2">
+                <label className="block text-xs font-medium text-slate-700">
+                  Select Date for This Task
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={specificDate}
+                  onChange={(e) => setSpecificDate(e.target.value)}
+                  className="w-full px-3 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-orange-500"
+                />
+                <p className="text-[11px] text-slate-500">
+                  Scheduled for this date and automatically carries over if unchecked.
+                </p>
+              </div>
+            )}
 
             {/* Recurrence Type Details */}
             {recurrenceType === 'daily' && (
@@ -302,14 +380,14 @@ export const TaskModal: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setPresetDays('mon-fri')}
-                      className="text-slate-800 underline cursor-pointer"
+                      className="text-orange-700 hover:text-orange-800 underline cursor-pointer"
                     >
                       Mon–Fri
                     </button>
                     <button
                       type="button"
                       onClick={() => setPresetDays('all')}
-                      className="text-slate-800 underline cursor-pointer"
+                      className="text-orange-700 hover:text-orange-800 underline cursor-pointer"
                     >
                       All
                     </button>
@@ -326,7 +404,7 @@ export const TaskModal: React.FC = () => {
                         onClick={() => toggleDay(d)}
                         className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                           isSelected
-                            ? 'bg-slate-900 text-white'
+                            ? 'bg-orange-600 text-white'
                             : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
                         }`}
                       >
@@ -352,7 +430,7 @@ export const TaskModal: React.FC = () => {
                         onClick={() => setWeekOfMonth(wk)}
                         className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                           weekOfMonth === wk
-                            ? 'bg-slate-900 text-white'
+                            ? 'bg-orange-600 text-white'
                             : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
                         }`}
                       >
@@ -379,7 +457,7 @@ export const TaskModal: React.FC = () => {
                           onClick={() => toggleDay(d)}
                           className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                             isSelected
-                              ? 'bg-slate-900 text-white'
+                              ? 'bg-orange-600 text-white'
                               : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
                           }`}
                         >
@@ -394,23 +472,42 @@ export const TaskModal: React.FC = () => {
           </div>
 
           {/* Modal Footer Actions */}
-          <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setIsTaskModalOpen(false);
-                setEditingTask(null);
-              }}
-              className="px-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer shadow-xs"
-            >
-              {editingTask ? 'Save Changes' : 'Create Recurring Task'}
-            </button>
+          <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
+            <div>
+              {editingTask && canModifyTask(editingTask) && (
+                <button
+                  type="button"
+                  onClick={handleDeleteTask}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                    confirmDelete
+                      ? 'bg-rose-600 text-white hover:bg-rose-700'
+                      : 'text-rose-600 hover:bg-rose-50'
+                  }`}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{confirmDelete ? 'Confirm Delete' : 'Delete Task'}</span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsTaskModalOpen(false);
+                  setEditingTask(null);
+                }}
+                className="px-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 text-xs font-semibold text-white bg-orange-600 hover:bg-orange-700 rounded-lg transition-colors cursor-pointer shadow-xs"
+              >
+                {editingTask ? 'Save Changes' : 'Create Task'}
+              </button>
+            </div>
           </div>
         </form>
       </div>

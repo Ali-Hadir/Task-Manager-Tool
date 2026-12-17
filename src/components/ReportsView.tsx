@@ -40,20 +40,30 @@ export const ReportsView: React.FC = () => {
 
   const memberWeeklyStats: Record<
     string,
-    { memberId: string; due: number; completed: number }
+    { memberId: string; due: number; completed: number; bids: number; hasBidding: boolean }
   > = {};
 
   members.forEach((m) => {
-    memberWeeklyStats[m.id] = { memberId: m.id, due: 0, completed: 0 };
+    memberWeeklyStats[m.id] = { memberId: m.id, due: 0, completed: 0, bids: 0, hasBidding: false };
   });
 
   weekDates.forEach((date) => {
     const dateKey = formatDateKey(date);
     tasks.forEach((task) => {
       const isDue = isTaskDueOnDate(task, date);
+      const rec = completions[`${dateKey}_${task.id}`];
+      const isBidding = task.category.trim().toLowerCase() === 'bidding';
+
+      if (isBidding && memberWeeklyStats[task.assigneeId]) {
+        memberWeeklyStats[task.assigneeId].hasBidding = true;
+        if (rec?.bidsCount) {
+          memberWeeklyStats[task.assigneeId].bids += rec.bidsCount;
+        }
+      }
+
       if (isDue) {
         totalWeeklyDue++;
-        const isComp = Boolean(completions[`${dateKey}_${task.id}`]?.completed);
+        const isComp = Boolean(rec?.completed);
         if (isComp) {
           totalWeeklyCompleted++;
         }
@@ -135,7 +145,7 @@ export const ReportsView: React.FC = () => {
             onClick={() => setReportType('weekly')}
             className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
               reportType === 'weekly'
-                ? 'bg-white text-slate-900 shadow-xs'
+                ? 'bg-white text-orange-700 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -145,7 +155,7 @@ export const ReportsView: React.FC = () => {
             onClick={() => setReportType('monthly')}
             className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
               reportType === 'monthly'
-                ? 'bg-white text-slate-900 shadow-xs'
+                ? 'bg-white text-orange-700 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -228,7 +238,7 @@ export const ReportsView: React.FC = () => {
                 className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
                   isWeeklyAllCompleted
                     ? 'bg-emerald-600 text-white'
-                    : 'bg-slate-900 text-white'
+                    : 'bg-orange-600 text-white'
                 }`}
               >
                 {isWeeklyAllCompleted ? (
@@ -293,6 +303,7 @@ export const ReportsView: React.FC = () => {
                     <h4 className="text-xs font-bold text-slate-900 truncate">{m.name}</h4>
                     <p className="text-[11px] text-slate-500 font-mono tabular-nums">
                       {stat.completed} / {stat.due} completed
+                      {(stat.hasBidding || stat.bids > 0) && ` · ${stat.bids} bids`}
                     </p>
                   </div>
                 </div>
@@ -367,9 +378,8 @@ export const ReportsView: React.FC = () => {
                         {weekDates.map((date, idx) => {
                           const dateKey = formatDateKey(date);
                           const isDue = isTaskDueOnDate(task, date);
-                          const isCompleted = Boolean(
-                            completions[`${dateKey}_${task.id}`]?.completed
-                          );
+                          const compRec = completions[`${dateKey}_${task.id}`];
+                          const isCompleted = Boolean(compRec?.completed);
 
                           if (isDue) {
                             taskDueDays++;
@@ -385,7 +395,11 @@ export const ReportsView: React.FC = () => {
                               ) : isCompleted ? (
                                 <span
                                   className="text-emerald-600 inline-block"
-                                  title={`Completed on ${dateKey}`}
+                                  title={
+                                    compRec?.completedVia
+                                      ? `Completed retroactively on ${compRec.completedVia}`
+                                      : `Completed on ${dateKey}`
+                                  }
                                 >
                                   <CheckCircle2 className="w-4 h-4 mx-auto" />
                                 </span>
@@ -519,7 +533,7 @@ export const ReportsView: React.FC = () => {
                     <div className="flex items-center gap-3">
                       <div className="w-32 h-2 bg-slate-200 rounded-full overflow-hidden">
                         <div
-                          className="h-full bg-slate-900 rounded-full"
+                          className="h-full bg-orange-600 rounded-full"
                           style={{ width: `${pct}%` }}
                         />
                       </div>
@@ -559,14 +573,20 @@ export const ReportsView: React.FC = () => {
                 <tbody className="divide-y divide-slate-100">
                   {tasks.map((t) => {
                     const member = memberMap.get(t.assigneeId);
+                    const isBidding = t.category.trim().toLowerCase() === 'bidding';
                     let due = 0;
                     let completed = 0;
+                    let monthlyBids = 0;
 
                     monthDates.forEach((d) => {
+                      const k = `${formatDateKey(d)}_${t.id}`;
+                      const rec = completions[k];
+                      if (isBidding && rec?.bidsCount) {
+                        monthlyBids += rec.bidsCount;
+                      }
                       if (isTaskDueOnDate(t, d)) {
                         due++;
-                        const k = `${formatDateKey(d)}_${t.id}`;
-                        if (completions[k]?.completed) {
+                        if (rec?.completed) {
                           completed++;
                         }
                       }
@@ -576,10 +596,19 @@ export const ReportsView: React.FC = () => {
 
                     return (
                       <tr key={t.id} className="hover:bg-slate-50/50">
-                        <td className="py-3 px-4 font-semibold text-slate-900">{t.title}</td>
+                        <td className="py-3 px-4 font-semibold text-slate-900">
+                          <div>{t.title}</div>
+                          {isBidding && (
+                            <div className="text-[11px] font-mono text-slate-500 mt-0.5 tabular-nums">
+                              Bids submitted: {monthlyBids}
+                            </div>
+                          )}
+                        </td>
                         <td className="py-3 px-4 text-slate-600">{member?.name}</td>
                         <td className="py-3 px-4 font-mono text-[11px] text-slate-500">
-                          {t.recurrence.type === 'daily'
+                          {t.recurrence.type === 'once'
+                            ? t.recurrence.specificDate || 'Specific Day'
+                            : t.recurrence.type === 'daily'
                             ? 'Daily'
                             : t.recurrence.type === 'weekdays'
                             ? 'Specific Weekdays'

@@ -112,9 +112,9 @@ export const BulkTaskUploadModal: React.FC = () => {
   };
 
   const handleDownloadTemplate = () => {
-    const m0 = members[0]?.name || 'Alex Chen';
-    const m1 = members[1]?.name || 'Sarah Jenkins';
-    const m2 = members[2]?.name || 'Elena Rostova';
+    const m0 = members[0]?.name || 'Admin (Ali)';
+    const m1 = members[1]?.name || m0;
+    const m2 = members[2]?.name || m0;
 
     const templateData = [
       [
@@ -177,7 +177,7 @@ export const BulkTaskUploadModal: React.FC = () => {
 
     // Second sheet: Team Roster & Instructions for easy lookup
     const rosterRows: (string | number)[][] = [
-      ['TASKFLOW EXCEL UPLOAD GUIDE & TEAM ROSTER', '', '', ''],
+      ['FOXFLOW EXCEL UPLOAD GUIDE & TEAM ROSTER', '', '', ''],
       ['', '', '', ''],
       ['1. VALID TEAM ASSIGNEES (Use Name or Username in the Assignee column):', '', '', ''],
       ['Member Name', 'Username', 'Role', 'Member ID'],
@@ -204,7 +204,7 @@ export const BulkTaskUploadModal: React.FC = () => {
     wsGuide['!cols'] = [{ wch: 28 }, { wch: 32 }, { wch: 48 }, { wch: 18 }];
     XLSX.utils.book_append_sheet(wb, wsGuide, 'Team & Rules Guide');
 
-    XLSX.writeFile(wb, `TaskFlow-Bulk-Tasks-Template-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    XLSX.writeFile(wb, `FoxFlow-Bulk-Tasks-Template-${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
   const resolveMember = (rawAssignee: string) => {
@@ -332,7 +332,7 @@ export const BulkTaskUploadModal: React.FC = () => {
             recurrence = {
               type: 'month_week',
               weekOfMonth: isNaN(wk) ? 1 : wk,
-              daysOfWeek: days.length > 0 ? days : undefined,
+              ...(days.length > 0 ? { daysOfWeek: days } : {}),
             };
           }
 
@@ -488,7 +488,7 @@ export const BulkTaskUploadModal: React.FC = () => {
                 </p>
               </div>
 
-              <label className="w-full flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer shadow-2xs">
+              <label className="w-full flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-semibold text-white bg-orange-600 hover:bg-orange-700 rounded-lg transition-colors cursor-pointer shadow-2xs">
                 <Upload className="w-3.5 h-3.5" />
                 <span className="truncate max-w-[200px]">
                   {fileName ? `Loaded: ${fileName}` : 'Choose Excel File to Upload'}
@@ -605,7 +605,7 @@ export const BulkTaskUploadModal: React.FC = () => {
               type="button"
               disabled={validTasks.length === 0 || isImporting}
               onClick={handleImport}
-              className="px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed rounded-lg transition-colors cursor-pointer shadow-xs"
+              className="px-4 py-2 text-xs font-semibold text-white bg-orange-600 hover:bg-orange-700 disabled:bg-slate-300 disabled:cursor-not-allowed rounded-lg transition-colors cursor-pointer shadow-xs"
             >
               {isImporting
                 ? 'Uploading to Cloud...'

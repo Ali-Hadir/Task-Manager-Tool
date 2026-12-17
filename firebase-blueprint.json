@@ -2,20 +2,20 @@
   "entities": {
     "UserAccount": {
       "title": "UserAccount",
-      "description": "User credential, role, profile and approval status for TaskFlow access",
+      "description": "User credential hash, role, profile and approval status for FoxFlow access",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
-        "username": { "type": "string", "maxLength": 50 },
-        "password": { "type": "string", "maxLength": 100 },
+        "username": { "type": "string", "maxLength": 100 },
+        "passwordHash": { "type": "string", "maxLength": 200 },
         "name": { "type": "string", "maxLength": 100 },
         "role": { "type": "string", "maxLength": 100 },
         "status": { "type": "string", "enum": ["approved", "pending", "rejected"] },
         "isAdmin": { "type": "boolean" },
         "memberId": { "type": "string", "maxLength": 128 },
-        "createdAt": { "type": "string" }
+        "createdAt": { "type": "string", "maxLength": 64 }
       },
-      "required": ["id", "username", "password", "name", "role", "status", "isAdmin", "createdAt"]
+      "required": ["id", "username", "passwordHash", "name", "role", "status", "isAdmin", "memberId", "createdAt"]
     },
     "Task": {
       "title": "Task",
@@ -29,7 +29,9 @@
         "category": { "type": "string", "maxLength": 100 },
         "priority": { "type": "string", "enum": ["normal", "high"] },
         "recurrence": { "type": "object" },
-        "createdAt": { "type": "string" }
+        "createdByRole": { "type": "string", "enum": ["admin", "member"] },
+        "createdByMemberId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "title", "assigneeId", "category", "recurrence", "createdAt"]
     },
@@ -43,6 +45,7 @@
         "role": { "type": "string", "maxLength": 100 },
         "email": { "type": "string", "maxLength": 200 },
         "initials": { "type": "string", "maxLength": 10 },
+        "isAdmin": { "type": "boolean" },
         "color": { "type": "object" }
       },
       "required": ["id", "name", "role", "initials", "color"]
@@ -55,8 +58,10 @@
         "taskId": { "type": "string", "maxLength": 128 },
         "date": { "type": "string", "maxLength": 30 },
         "completed": { "type": "boolean" },
-        "completedAt": { "type": "string" },
+        "completedAt": { "type": "string", "maxLength": 64 },
         "completedBy": { "type": "string", "maxLength": 128 },
+        "completedVia": { "type": "string", "maxLength": 30 },
+        "bidsCount": { "type": "integer" },
         "notes": { "type": "string", "maxLength": 1000 }
       },
       "required": ["taskId", "date", "completed"]
@@ -65,7 +70,7 @@
   "firestore": {
     "/users/{userId}": {
       "schema": "UserAccount",
-      "description": "User credential profiles with approval status"
+      "description": "User credential hashes and approval status"
     },
     "/tasks/{taskId}": {
       "schema": "Task",
@@ -73,7 +78,7 @@
     },
     "/members/{memberId}": {
       "schema": "TeamMember",
-      "description": "Collection of team members"
+      "description": "Collection of approved team members"
     },
     "/completions/{completionId}": {
       "schema": "TaskCompletion",
